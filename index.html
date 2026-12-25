@@ -1,0 +1,702 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>МОСКВА·ГЕСС — угадай, где ты в Москве</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Russo+One&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root{
+  --ink:#070b14; --s1:#0e1526; --s2:#151f36; --s3:#1c2942;
+  --paper:#f2e9d8; --muted:#93a1ba; --line:#263452;
+  --red:#ff2e4d; --red-deep:#c1123a; --amber:#ffb020; --blue:#2f9bff;
+  --teal:#20d5c5; --green:#3ddc84; --magenta:#ff4fd8; --violet:#8b5cf6;
+  --ok:#3ddc84; --warn:#ffb020; --bad:#ff2e4d; --info:#2f9bff;
+  --disp:'Russo One',system-ui,sans-serif; --body:'Manrope',system-ui,sans-serif;
+  --hud:60px; --rad:14px;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%}
+body{font-family:var(--body);background:var(--ink);color:var(--paper);overflow:hidden;-webkit-font-smoothing:antialiased}
+#bg{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden}
+#bg .mesh{position:absolute;inset:-20%;
+  background:
+   radial-gradient(38% 30% at 18% 12%, rgba(47,155,255,.20), transparent 60%),
+   radial-gradient(30% 26% at 82% 18%, rgba(255,46,77,.16), transparent 60%),
+   radial-gradient(34% 30% at 70% 86%, rgba(32,213,197,.13), transparent 60%),
+   radial-gradient(26% 22% at 12% 80%, rgba(139,92,246,.14), transparent 60%);
+  animation:meshDrift 26s ease-in-out infinite alternate}
+@keyframes meshDrift{from{transform:translate3d(-2%,-1%,0) scale(1)}to{transform:translate3d(2%,2%,0) scale(1.06)}}
+#bg .grain{position:absolute;inset:0;opacity:.07;mix-blend-mode:overlay;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E")}
+#bg .beam{position:absolute;width:52vmax;height:52vmax;border-radius:50%;filter:blur(70px);opacity:.10}
+#bg .b1{background:var(--red);top:-30vmax;left:-18vmax;animation:beam1 21s ease-in-out infinite alternate}
+#bg .b2{background:var(--blue);bottom:-32vmax;right:-16vmax;animation:beam2 27s ease-in-out infinite alternate}
+@keyframes beam1{to{transform:translate(9vmax,7vmax)}}
+@keyframes beam2{to{transform:translate(-8vmax,-6vmax)}}
+#bg .stripes{position:absolute;left:0;right:0;top:0;height:6px;
+  background:repeating-linear-gradient(-45deg,var(--red) 0 14px,var(--ink) 14px 22px,var(--amber) 22px 30px,var(--ink) 30px 38px);opacity:.85}
+*{scrollbar-width:thin;scrollbar-color:var(--red-deep) var(--s1)}
+*::-webkit-scrollbar{width:10px;height:10px}
+*::-webkit-scrollbar-track{background:var(--s1)}
+*::-webkit-scrollbar-thumb{background:linear-gradient(var(--red),var(--red-deep));border-radius:8px;border:2px solid var(--s1)}
+*::-webkit-scrollbar-thumb:hover{background:var(--amber)}
+.screen{position:fixed;inset:0;z-index:2;display:none;flex-direction:column}
+.screen.on{display:flex}
+button{font-family:var(--body);cursor:pointer;border:none;color:inherit;background:none}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;font-weight:800;border-radius:12px;padding:14px 22px;font-size:15px;letter-spacing:.02em;transition:transform .12s,box-shadow .2s,filter .2s;position:relative}
+.btn:active{transform:scale(.96)}
+.btn-red{background:linear-gradient(135deg,var(--red),var(--red-deep));color:#fff;box-shadow:0 8px 26px rgba(255,46,77,.35), inset 0 1px 0 rgba(255,255,255,.25)}
+.btn-red:hover{filter:brightness(1.1);box-shadow:0 10px 32px rgba(255,46,77,.5)}
+.btn-red:disabled{filter:grayscale(.7) brightness(.6);cursor:not-allowed;box-shadow:none}
+.btn-ghost{border:1.5px solid var(--line);color:var(--muted);background:rgba(21,31,54,.6)}
+.btn-ghost:hover{border-color:var(--blue);color:var(--paper)}
+.chip{display:inline-flex;align-items:center;gap:7px;padding:6px 12px;border-radius:999px;background:var(--s2);border:1px solid var(--line);font-size:12.5px;font-weight:700;color:var(--muted)}
+.chip b{color:var(--paper)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 10px var(--green)}
+.dot.off{background:var(--bad);box-shadow:0 0 10px var(--bad)}
+.dot.wait{background:var(--warn);box-shadow:0 0 10px var(--warn);animation:pulse 1s infinite}
+@keyframes pulse{50%{opacity:.35}}
+.warnbox{width:min(980px,100%);margin:0 auto 14px;background:rgba(255,176,32,.10);border:1.5px solid var(--warn);border-radius:12px;padding:12px 16px;font-size:13px;font-weight:700;color:var(--warn);line-height:1.5}
+.warnbox code{background:var(--ink);border:1px solid var(--line);border-radius:6px;padding:2px 6px;color:var(--paper);font-size:12px}
+#start{overflow-y:auto;align-items:center;padding:calc(var(--hud) + 18px) 18px 40px}
+.hero{width:min(980px,100%);text-align:center;position:relative}
+.roundel{width:74px;height:74px;margin:6px auto 14px;border-radius:50%;
+  background:radial-gradient(circle at 32% 28%,#ff6b81,var(--red) 55%,var(--red-deep));
+  display:flex;align-items:center;justify-content:center;font-family:var(--disp);font-size:38px;color:#fff;
+  box-shadow:0 0 0 5px var(--ink),0 0 0 7px var(--red-deep),0 14px 40px rgba(255,46,77,.45);
+  animation:drop .7s cubic-bezier(.2,1.4,.4,1) both}
+@keyframes drop{from{transform:translateY(-46px) scale(.6);opacity:0}}
+h1{font-family:var(--disp);font-size:clamp(38px,8vw,76px);line-height:1.02;letter-spacing:.01em;
+  background:linear-gradient(100deg,var(--paper) 20%,var(--amber) 50%,var(--red) 85%);
+  -webkit-background-clip:text;background-clip:text;color:transparent;animation:rise .8s .1s cubic-bezier(.2,1,.3,1) both}
+.tagline{margin:12px auto 0;max-width:560px;color:var(--muted);font-size:15.5px;font-weight:600;animation:rise .8s .22s both}
+.tagline b{color:var(--teal)}
+@keyframes rise{from{transform:translateY(26px);opacity:0}}
+.cards{display:grid;grid-template-columns:1.15fr .85fr;gap:16px;width:min(980px,100%);margin-top:26px}
+@media(max-width:820px){.cards{grid-template-columns:1fr}}
+.card{background:linear-gradient(160deg,var(--s2),var(--s1));border:1px solid var(--line);border-radius:var(--rad);padding:20px;position:relative;overflow:hidden;animation:rise .8s .32s both}
+.card::before{content:"";position:absolute;top:0;left:0;right:0;height:3px;background:linear-gradient(90deg,var(--red),var(--amber),var(--teal),var(--blue))}
+.card h3{font-family:var(--disp);font-size:15px;letter-spacing:.06em;color:var(--amber);margin-bottom:14px;text-transform:uppercase}
+.field{margin-bottom:14px}
+.field label{display:block;font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:7px}
+select,input[type=text]{width:100%;background:var(--ink);border:1.5px solid var(--line);color:var(--paper);border-radius:10px;padding:12px;font-family:var(--body);font-size:14.5px;font-weight:600;outline:none;transition:border .2s}
+select:focus,input:focus{border-color:var(--blue)}
+.row{display:flex;gap:10px;align-items:center}
+.how{display:grid;gap:12px}
+.how .step{display:flex;gap:12px;align-items:flex-start}
+.how .n{flex:0 0 30px;height:30px;border-radius:9px;display:flex;align-items:center;justify-content:center;font-family:var(--disp);font-size:14px;color:#fff}
+.how .s1{background:linear-gradient(135deg,var(--red),var(--red-deep))}
+.how .s2{background:linear-gradient(135deg,var(--blue),#1668c7)}
+.how .s3{background:linear-gradient(135deg,var(--teal),#0e9c90)}
+.how p{font-size:13.5px;color:var(--muted);font-weight:600;line-height:1.45}
+.how p b{color:var(--paper)}
+.keynote{font-size:12.5px;color:var(--muted);line-height:1.5;margin-top:10px}
+.keynote a{color:var(--blue);font-weight:700}
+.keynote b{color:var(--warn)}
+#startBtn{width:100%;margin-top:6px;font-size:17px;padding:17px}
+.bestline{margin-top:14px;text-align:center;animation:rise .8s .45s both;display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+.scalehint{font-size:11.5px;color:var(--muted);font-weight:700;letter-spacing:.03em;margin-top:8px}
+.scalehint b{color:var(--amber)}
+#hud{position:fixed;top:0;left:0;right:0;height:var(--hud);z-index:40;display:none;align-items:center;gap:12px;padding:0 14px;
+  background:linear-gradient(180deg,rgba(7,11,20,.96),rgba(7,11,20,.82));border-bottom:1px solid var(--line);backdrop-filter:blur(8px)}
+#hud.on{display:flex}
+#hud .logo{width:34px;height:34px;border-radius:50%;background:radial-gradient(circle at 32% 28%,#ff6b81,var(--red) 60%,var(--red-deep));display:flex;align-items:center;justify-content:center;font-family:var(--disp);color:#fff;font-size:17px;flex:0 0 auto}
+#hud .name{font-family:var(--disp);font-size:15px;letter-spacing:.05em;white-space:nowrap}
+#hud .name span{color:var(--red)}
+.pips{display:flex;gap:6px;margin-left:6px}
+.pip{width:11px;height:11px;border-radius:50%;border:2px solid var(--line);transition:all .3s}
+.pip.done{background:var(--teal);border-color:var(--teal);box-shadow:0 0 8px rgba(32,213,197,.6)}
+.pip.now{border-color:var(--amber);animation:pulse 1.2s infinite}
+#hud .spacer{flex:1}
+.hudbtn{width:38px;height:38px;border-radius:10px;border:1.5px solid var(--line);background:var(--s2);display:flex;align-items:center;justify-content:center;font-size:16px;transition:all .2s;flex:0 0 auto}
+.hudbtn:hover{border-color:var(--amber);transform:translateY(-1px)}
+#scoreChip b{color:var(--amber);font-variant-numeric:tabular-nums}
+#timerChip{display:none}
+#timerChip.on{display:inline-flex}
+#timerChip.hot{border-color:var(--bad);color:var(--bad);animation:pulse .6s infinite}
+#timerChip.hot b{color:var(--bad)}
+@media(max-width:640px){#hud .name{display:none}.pips{margin-left:0}}
+#round{padding-top:var(--hud)}
+#panoWrap{position:relative;flex:1;min-height:0;background:var(--s1)}
+#pano{position:absolute;inset:0}
+#panoWrap.shake{animation:shake .5s}
+@keyframes shake{0%,100%{transform:translate(0)}20%{transform:translate(-9px,4px)}40%{transform:translate(8px,-5px)}60%{transform:translate(-6px,3px)}80%{transform:translate(4px,-2px)}}
+#pano [class*="panorama-screen__name"],#pano [class*="panorama-gotoymaps"],
+#pano [class*="panorama-control__zoom"],#pano [class*="panorama-control__fullscreen"],
+#pano [class*="panorama-control__collapse"],#pano [class*="panorama-control__map"]{display:none!important}
+#panoTop{position:absolute;top:0;left:0;right:0;height:52px;z-index:5;pointer-events:none;background:linear-gradient(180deg,rgba(7,11,20,.95),rgba(7,11,20,0))}
+#panoZoom{position:absolute;left:12px;top:62px;z-index:6;display:flex;flex-direction:column;gap:8px}
+#panoZoom button{width:40px;height:40px;border-radius:11px;background:rgba(14,21,38,.85);border:1.5px solid var(--line);color:var(--paper);font-size:19px;font-weight:800;backdrop-filter:blur(6px);transition:all .15s}
+#panoZoom button:hover{border-color:var(--teal);color:var(--teal)}
+#loading{position:absolute;inset:0;z-index:8;display:none;align-items:center;justify-content:center;flex-direction:column;gap:18px;background:radial-gradient(60% 60% at 50% 45%,var(--s2),var(--ink))}
+#loading.on{display:flex}
+.metro{width:64px;height:64px;border-radius:50%;border:5px solid var(--s3);border-top-color:var(--red);border-right-color:var(--amber);animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+#loading p{font-family:var(--disp);letter-spacing:.08em;color:var(--muted);font-size:14px}
+#panoError{position:absolute;inset:0;z-index:9;display:none;align-items:center;justify-content:center;padding:20px;background:rgba(7,11,20,.92)}
+#panoError.on{display:flex}
+#panoError .box{max-width:460px;text-align:center;background:var(--s2);border:1px solid var(--bad);border-radius:var(--rad);padding:26px}
+#panoError h4{font-family:var(--disp);color:var(--bad);margin-bottom:10px;font-size:17px}
+#panoError p{color:var(--muted);font-size:13.5px;font-weight:600;line-height:1.5;margin-bottom:14px}
+#panoErrorRaw{font-family:ui-monospace,monospace;font-size:11px;color:var(--warn);margin-bottom:14px;word-break:break-all}
+#mapPanel{position:absolute;right:14px;bottom:14px;z-index:10;width:380px;height:260px;display:flex;flex-direction:column;background:var(--s1);border:1.5px solid var(--line);border-radius:var(--rad);overflow:hidden;box-shadow:0 18px 50px rgba(0,0,0,.55);transition:width .3s cubic-bezier(.2,1,.3,1),height .3s cubic-bezier(.2,1,.3,1)}
+#mapPanel.big{width:min(62vw,760px);height:min(58vh,520px)}
+#mapHead{display:flex;align-items:center;gap:8px;padding:8px 10px;background:var(--s2);border-bottom:1px solid var(--line)}
+#mapHead .t{font-family:var(--disp);font-size:11.5px;letter-spacing:.1em;color:var(--teal)}
+#mapHead .hint{font-size:11px;color:var(--muted);font-weight:600;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#mapExpand{width:28px;height:28px;border-radius:8px;border:1px solid var(--line);color:var(--muted);font-size:13px;flex:0 0 auto}
+#mapExpand:hover{color:var(--amber);border-color:var(--amber)}
+#guessMap{flex:1;min-height:0;background:var(--s2)}
+#mapFoot{display:flex;gap:8px;padding:9px 10px;background:var(--s2);border-top:1px solid var(--line)}
+#confirmBtn{flex:1;padding:11px;font-size:14px}
+#skipBtn{padding:11px 14px;font-size:13px}
+.leaflet-container{font-family:var(--body)}
+.darkmap .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.92) saturate(.62) contrast(.92)}
+.leaflet-control-attribution{background:rgba(7,11,20,.7)!important;color:var(--muted)!important;font-size:9px!important}
+.leaflet-control-attribution a{color:var(--blue)!important}
+.leaflet-bar a{background:var(--s2)!important;color:var(--paper)!important;border-color:var(--line)!important}
+@media(max-width:700px){
+  #mapPanel{left:10px;right:10px;bottom:10px;width:auto;height:37vh}
+  #mapPanel.big{width:auto;height:56vh}
+  #panoZoom{top:58px}
+}
+#reveal{position:fixed;inset:0;z-index:60;display:none;align-items:center;justify-content:center;padding:16px;background:rgba(4,7,13,.82);backdrop-filter:blur(6px)}
+#reveal.on{display:flex}
+#revealCard{width:min(680px,100%);max-height:92vh;overflow-y:auto;background:linear-gradient(165deg,var(--s2),var(--s1));border:1px solid var(--line);border-radius:18px;padding:24px;position:relative;animation:pop .45s cubic-bezier(.2,1.3,.4,1) both;box-shadow:0 30px 80px rgba(0,0,0,.6)}
+@keyframes pop{from{transform:scale(.86) translateY(24px);opacity:0}}
+#revealCard::before{content:"";position:absolute;top:0;left:0;right:0;height:4px;border-radius:18px 18px 0 0;background:linear-gradient(90deg,var(--red),var(--amber),var(--teal))}
+#rvTop{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
+#rvDist{font-family:var(--disp);font-size:clamp(26px,6vw,40px);color:var(--paper)}
+#rvDist small{font-size:.5em;color:var(--muted)}
+#rvPts{margin-left:auto;font-family:var(--disp);font-size:clamp(26px,6vw,40px);color:var(--amber);font-variant-numeric:tabular-nums}
+#rvRank{margin:6px 0 10px;font-weight:800;font-size:15px}
+#rvPlace{color:var(--muted);font-size:13px;font-weight:600;margin-bottom:6px}
+#rvPlace b{color:var(--teal)}
+#rvScale{color:var(--muted);font-size:11.5px;font-weight:700;margin-bottom:12px;letter-spacing:.03em}
+#rvScale b{color:var(--amber)}
+#revealMap{height:250px;border-radius:12px;border:1px solid var(--line);overflow:hidden;background:var(--s2)}
+@media(max-width:700px){#revealMap{height:32vh}}
+#rvNext{width:100%;margin-top:16px;font-size:16px;padding:15px}
+#final{overflow-y:auto;align-items:center;padding:calc(var(--hud) + 20px) 16px 40px}
+#finalCard{width:min(720px,100%);background:linear-gradient(165deg,var(--s2),var(--s1));border:1px solid var(--line);border-radius:18px;padding:28px;position:relative;overflow:hidden;animation:pop .5s cubic-bezier(.2,1.3,.4,1) both}
+#finalCard::before{content:"";position:absolute;inset:0;pointer-events:none;opacity:.5;background:repeating-linear-gradient(-45deg,transparent 0 26px,rgba(255,46,77,.05) 26px 34px)}
+#fnTitle{font-family:var(--disp);font-size:clamp(24px,5.5vw,38px);text-align:center;background:linear-gradient(95deg,var(--amber),var(--red));-webkit-background-clip:text;background-clip:text;color:transparent}
+#fnTotal{text-align:center;font-family:var(--disp);font-size:clamp(44px,10vw,72px);color:var(--paper);margin:8px 0 2px;font-variant-numeric:tabular-nums}
+#fnTotal small{font-size:.35em;color:var(--muted)}
+#fnBest{text-align:center;margin-bottom:20px}
+#fnBars{display:grid;gap:10px;margin:18px 0 22px;position:relative}
+.bar{display:grid;grid-template-columns:74px 1fr 74px;align-items:center;gap:10px;font-size:12.5px;font-weight:700}
+.bar .lbl{color:var(--muted)}
+.bar .track{height:14px;background:var(--ink);border-radius:8px;overflow:hidden;border:1px solid var(--line)}
+.bar .fill{height:100%;border-radius:8px;width:0;transition:width 1s cubic-bezier(.2,1,.3,1)}
+.bar .val{text-align:right;font-variant-numeric:tabular-nums;color:var(--paper)}
+#fnActions{display:flex;gap:10px;flex-wrap:wrap}
+#fnActions .btn{flex:1;min-width:180px}
+#confetti{position:fixed;inset:0;z-index:80;pointer-events:none}
+#toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%) translateY(80px);z-index:90;background:var(--s3);border:1px solid var(--line);border-left:4px solid var(--amber);border-radius:12px;padding:12px 18px;font-size:13.5px;font-weight:700;max-width:88vw;transition:transform .35s cubic-bezier(.2,1.2,.4,1);box-shadow:0 14px 40px rgba(0,0,0,.5)}
+#toast.on{transform:translateX(-50%) translateY(0)}
+.mark-guess{filter:drop-shadow(0 0 8px rgba(255,46,77,.8))}
+.mark-true{filter:drop-shadow(0 0 8px rgba(61,220,132,.8))}
+</style>
+</head>
+<body>
+<div id="bg"><div class="mesh"></div><div class="beam b1"></div><div class="beam b2"></div><div class="grain"></div><div class="stripes"></div></div>
+
+<section id="start" class="screen on">
+  <div class="warnbox" id="protoWarn" style="display:none">
+    ⚠️ Файл открыт через <code>file://</code> — Яндекс не примет запросы без referer.
+    Запусти в папке с игрой <code>python -m http.server 8000</code> и открой <code>http://localhost:8000</code>,
+    либо залей игру на GitHub Pages и добавь его домен в ограничения ключа.
+  </div>
+  <div class="hero">
+    <div class="roundel">М</div>
+    <h1>МОСКВА·ГЕСС</h1>
+    <p class="tagline">Панорама улицы — а ты не знаешь, где ты. Осмотрись, ткни в карту и проверь, <b>насколько ты москвич</b>. 5 раундов, только Москва.</p>
+  </div>
+  <div class="cards">
+    <div class="card">
+      <h3>Настройки игры</h3>
+      <div class="field">
+        <label>Сложность</label>
+        <select id="diffSel">
+          <option value="center">Легко — внутри Садового кольца</option>
+          <option value="city" selected>Норма — вся Москва в МКАД</option>
+          <option value="hard">Хардкор — случайный ракурс и узкий обзор</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Таймер раунда</label>
+        <select id="timerSel">
+          <option value="0" selected>Без таймера — думай сколько хочешь</option>
+          <option value="90">90 секунд</option>
+          <option value="45">45 секунд — для нервов из стали</option>
+        </select>
+      </div>
+      <div class="field row">
+        <button id="audioStart" class="btn btn-ghost" style="flex:1">🔊 Звук включён</button>
+      </div>
+      <button id="startBtn" class="btn btn-red">▶ НАЧАТЬ ИГРУ</button>
+      <div class="bestline">
+        <span class="chip">🏆 Рекорд: <b id="bestStart">0</b> / 50000</span>
+        <span class="chip">🎯 10000 = ±15 м · 1000 = 9 км</span>
+      </div>
+    </div>
+    <div class="card">
+      <h3>Панорамы Яндекса</h3>
+      <div id="keyBox">
+        <div class="field">
+          <label>API-ключ Яндекс Карт</label>
+          <input type="text" id="keyInput" placeholder="Вставь ключ JavaScript API" autocomplete="off">
+        </div>
+        <button id="keySave" class="btn btn-ghost" style="width:100%">💾 Сохранить ключ</button>
+        <p class="keynote">Ключ бесплатный: <a href="https://developer.tech.yandex.ru/" target="_blank" rel="noopener">developer.tech.yandex.ru</a> → «JavaScript API и HTTP Геокодер». Ключ хранится только в твоём браузере.</p>
+      </div>
+      <div id="keyOk" style="display:none">
+        <span class="chip"><span class="dot" id="apiDot"></span> <span id="apiState">Панорамы: подключение…</span></span>
+        <p class="keynote" style="margin-top:12px"><button id="keyChange" style="color:var(--blue);font-weight:700;text-decoration:underline">сменить ключ</button></p>
+      </div>
+      <p class="keynote"><b>Обязательно:</b> в кабинете ключа («Ключи» → «•••» → «Настроить») заполни «Ограничение по HTTP Referer»: <code style="color:var(--paper)">localhost</code> и домен сайта (например <code style="color:var(--paper)">login.github.io</code>). Без этого ключ в статусе «Не настроен» не работает. Применение — до 15 минут.</p>
+      <h3 style="margin-top:20px">Как играть</h3>
+      <div class="how">
+        <div class="step"><div class="n s1">1</div><p><b>Осмотрись.</b> Крути панораму, ищи вывески, архитектуру, номера домов — но адрес мы спрятали.</p></div>
+        <div class="step"><div class="n s2">2</div><p><b>Ткни в карту</b> Москвы там, где думаешь находишься. Клик можно переставлять.</p></div>
+        <div class="step"><div class="n s3">3</div><p><b>Жми «Ответить».</b> До <b>10000</b> за раунд: попадание в ±15 м — максимум, промах 9 км — 1000 очков, дальше — плавный спад.</p></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<header id="hud">
+  <div class="logo">М</div>
+  <div class="name">МОСКВА<span>·</span>ГЕСС</div>
+  <div class="pips" id="pips"></div>
+  <div class="spacer"></div>
+  <span class="chip" id="scoreChip">Очки <b id="hudScore">0</b></span>
+  <span class="chip" id="timerChip">⏱ <b id="timerVal">0:00</b></span>
+  <button class="hudbtn" id="audioHud" title="Звук">🔊</button>
+  <button class="hudbtn" id="restartHud" title="Новая игра">↻</button>
+  <button class="hudbtn" id="homeHud" title="Настройки">⚙</button>
+</header>
+
+<section id="round" class="screen">
+  <div id="panoWrap">
+    <div id="pano"></div>
+    <div id="panoTop"></div>
+    <div id="panoZoom"><button id="zin" title="Приблизить">+</button><button id="zout" title="Отдалить">−</button></div>
+    <div id="loading"><div class="metro"></div><p>ИЩЕМ ПАНОРАМУ…</p></div>
+    <div id="panoError"><div class="box">
+      <h4>Панорама не нашлась</h4>
+      <p id="panoErrorText"></p>
+      <div id="panoErrorRaw"></div>
+      <button id="retryPano" class="btn btn-red">🔄 Попробовать снова</button>
+    </div></div>
+    <div id="mapPanel">
+      <div id="mapHead">
+        <span class="t">ТВОЙ ОТВЕТ</span>
+        <span class="hint" id="mapHint">кликни по карте Москвы</span>
+        <button id="mapExpand" title="Развернуть карту">⤢</button>
+      </div>
+      <div id="guessMap" class="darkmap"></div>
+      <div id="mapFoot">
+        <button id="confirmBtn" class="btn btn-red" disabled>📍 ОТВЕТИТЬ</button>
+        <button id="skipBtn" class="btn btn-ghost">Пропустить</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div id="reveal">
+  <div id="revealCard">
+    <div id="rvTop"><div id="rvDist">0 <small>км</small></div><div id="rvPts">+0</div></div>
+    <div id="rvRank"></div>
+    <div id="rvPlace"></div>
+    <div id="rvScale">шкала: <b>10000</b> = попадание ±15 м · <b>1000</b> = промах 9 км · дальше плавный спад до 0</div>
+    <div id="revealMap" class="darkmap"></div>
+    <button id="rvNext" class="btn btn-red">Следующий раунд →</button>
+  </div>
+</div>
+
+<section id="final" class="screen">
+  <div id="finalCard">
+    <div id="fnTitle">РЕЗУЛЬТАТ</div>
+    <div id="fnTotal">0 <small>/ 50000</small></div>
+    <div id="fnBest"><span class="chip">🏆 Рекорд: <b id="bestFinal">0</b></span> <span class="chip" id="newRecord" style="display:none;border-color:var(--amber);color:var(--amber)">✨ НОВЫЙ РЕКОРД!</span></div>
+    <div id="fnBars"></div>
+    <div id="fnActions">
+      <button id="againBtn" class="btn btn-red">🔄 Играть ещё</button>
+      <button id="settingsBtn" class="btn btn-ghost">⚙ Настройки</button>
+    </div>
+  </div>
+</section>
+
+<canvas id="confetti"></canvas>
+<div id="toast"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+"use strict";
+const LS = {key:'mg_key', best:'mg_best_v2', audio:'mg_audio', diff:'mg_diff', timer:'mg_timer'};
+const MOSCOW_CENTER = [55.7522, 37.6156];
+const BOUNDS = [[55.50, 37.20],[55.98, 38.10]];
+const ROUND_COUNT = 5;
+const LOCATE_ATTEMPTS = 4;
+const TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+const TILE_ATTR = '© OpenStreetMap contributors';
+/* ===== НОВАЯ ШКАЛА ОЧКОВ =====
+   10000 при d <= 15 м; ровно 1000 при d = 9 км;
+   дальше экспоненциальный спад, стремящийся к 0. */
+const MAX_ROUND = 10000;
+const MAX_TOTAL = MAX_ROUND * ROUND_COUNT;
+const PERFECT_KM = 0.015;
+const ANCHOR_KM = 9;
+const ANCHOR_SCORE = 1000;
+const DECAY = Math.log(MAX_ROUND / ANCHOR_SCORE) / (ANCHOR_KM - PERFECT_KM);
+const ANCHORS = [
+ ["Красная площадь",55.7539,37.6208,1],["Арбат",55.7494,37.5912,1],["Патриаршие пруды",55.7631,37.5918,1],
+ ["Тверская",55.7644,37.6058,1],["Китай-город",55.7557,37.6336,1],["Чистые пруды",55.7647,37.6387,1],
+ ["Замоскворечье",55.7412,37.6286,1],["Якиманка",55.7365,37.6122,1],["Сретенка",55.7712,37.6316,1],
+ ["Парк Горького",55.7298,37.6019,0],["Воробьёвы горы",55.7103,37.5447,0],["МГУ",55.7031,37.5308,0],
+ ["Москва-Сити",55.7472,37.5377,0],["Новодевичий монастырь",55.7262,37.5566,0],["ВДНХ",55.8263,37.6377,0],
+ ["Останкино",55.8197,37.6117,0],["Сокольники",55.7888,37.6782,0],["Измайлово",55.7886,37.7486,0],
+ ["Коломенское",55.6673,37.6683,0],["Царицыно",55.6156,37.6861,0],["Кусково",55.7356,37.8064,0],
+ ["Кузьминки",55.7054,37.7862,0],["Марьино",55.6494,37.7436,0],["Братеево",55.6336,37.7644,0],
+ ["Орехово-Борисово",55.6136,37.6944,0],["Коньково",55.6336,37.5196,0],["Тёплый Стан",55.6196,37.5056,0],
+ ["Ясенево",55.6056,37.5336,0],["Южное Бутово",55.5666,37.5766,0],["Солнцево",55.6496,37.4136,0],
+ ["Митино",55.8436,37.3636,0],["Куркино",55.8836,37.3936,0],["Строгино",55.8024,37.4022,0],
+ ["Крылатское",55.7566,37.4086,0],["Фили",55.7464,37.4802,0],["Хорошёво",55.7766,37.4636,0],
+ ["Щукино",55.8036,37.4636,0],["Войковская",55.8196,37.4986,0],["Алтуфьево",55.8796,37.5836,0],
+ ["Отрадное",55.8636,37.6036,0],["Медведково",55.8872,37.6622,0],["Ботанический сад",55.8456,37.6377,0],
+ ["Алексеевская",55.8096,37.6386,0],["Проспект Мира",55.7816,37.6336,0],["Бауманская",55.7726,37.6796,0],
+ ["Семёновская",55.7836,37.7196,0],["Первомайская",55.7936,37.7996,0],["Новогиреево",55.7516,37.8166,0],
+ ["Выхино",55.7156,37.8176,0],["Волгоградский проспект",55.7256,37.7136,0],["Автозаводская",55.7066,37.6576,0],
+ ["Тульская",55.7096,37.6226,0],["Шаболовская",55.7186,37.6086,0],["Киевская",55.7436,37.5676,0],
+ ["Парк Победы",55.7366,37.5166,0],["Молодёжная",55.7416,37.4166,0],["Динамо",55.7887,37.5582,0],
+ ["Аэропорт",55.8003,37.5333,0],["Ходынка",55.7887,37.5302,0],["Тушино",55.8264,37.4368,0]
+];
+const BAR_HUES = ['#ff2e4d','#ffb020','#20d5c5','#2f9bff','#8b5cf6'];
+
+const $ = id => document.getElementById(id);
+const store = {get:(k,d)=>{try{const v=localStorage.getItem(k);return v===null?d:v}catch(e){return d}},
+               set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}}};
+function haversine(a,b){
+  const R=6371, dLa=(b[0]-a[0])*Math.PI/180, dLo=(b[1]-a[1])*Math.PI/180;
+  const s=Math.sin(dLa/2)**2 + Math.cos(a[0]*Math.PI/180)*Math.cos(b[0]*Math.PI/180)*Math.sin(dLo/2)**2;
+  return 2*R*Math.asin(Math.sqrt(s));
+}
+function scoreFor(km){
+  if(km<=PERFECT_KM) return MAX_ROUND;
+  return Math.max(0, Math.round(MAX_ROUND*Math.exp(-DECAY*(km-PERFECT_KM))));
+}
+function fmtDist(km){ return km<1 ? Math.round(km*1000)+' м' : (km<10? km.toFixed(2): km.toFixed(1))+' км'; }
+function nearestAnchor(p){
+  let best=null,bd=1e9;
+  for(const a of ANCHORS){const d=haversine(p,[a[1],a[2]]); if(d<bd){bd=d;best=a[0];}}
+  return best;
+}
+let toastT=null;
+function toast(msg){ const t=$('toast'); t.textContent=msg; t.classList.add('on');
+  clearTimeout(toastT); toastT=setTimeout(()=>t.classList.remove('on'),3800); }
+
+let AC=null, master=null;
+let audioOn = store.get(LS.audio,'1')==='1';
+function ac(){ if(!AC){ AC=new (window.AudioContext||window.webkitAudioContext)();
+  master=AC.createGain(); master.gain.value=audioOn?0.5:0; master.connect(AC.destination);}
+  if(AC.state==='suspended') AC.resume(); return AC; }
+function blip(f,dur,type='sine',vol=.5,delay=0){ if(!audioOn) return; const c=ac(),t=c.currentTime+delay;
+  const o=c.createOscillator(),g=c.createGain(); o.type=type; o.frequency.value=f;
+  g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(vol,t+.012); g.gain.exponentialRampToValueAtTime(.001,t+dur);
+  o.connect(g); g.connect(master); o.start(t); o.stop(t+dur+.05); }
+function whoosh(){ if(!audioOn) return; const c=ac(),t=c.currentTime,len=.45;
+  const buf=c.createBuffer(1,c.sampleRate*len,c.sampleRate), d=buf.getChannelData(0);
+  for(let i=0;i<d.length;i++) d[i]=(Math.random()*2-1)*(1-i/d.length);
+  const src=c.createBufferSource(); src.buffer=buf;
+  const f=c.createBiquadFilter(); f.type='bandpass'; f.frequency.setValueAtTime(400,t); f.frequency.exponentialRampToValueAtTime(2600,t+len);
+  const g=c.createGain(); g.gain.value=.35; src.connect(f); f.connect(g); g.connect(master); src.start(t); }
+const sfx={
+  ui:()=>blip(340,.07,'square',.18),
+  pin:()=>{blip(660,.09,'sine',.35); blip(880,.12,'sine',.3,.07);},
+  confirm:()=>whoosh(),
+  reveal:(sc)=>{ [523,659,784].forEach((f,i)=>blip(f,.5,'triangle',.3,i*.09));
+    if(sc>=8000) blip(1046,.7,'triangle',.3,.3); if(sc<1000) blip(180,.5,'sawtooth',.2,.1); },
+  tick:()=>blip(1200,.05,'square',.15),
+  final:()=>{[523,659,784,1046,1318].forEach((f,i)=>blip(f,.55,'triangle',.3,i*.12));}
+};
+function syncAudioUI(){
+  $('audioHud').textContent = audioOn?'🔊':'🔇';
+  $('audioStart').textContent = audioOn?'🔊 Звук включён':'🔇 Звук выключен';
+  if(master) master.gain.value = audioOn?0.5:0;
+}
+function toggleAudio(){ audioOn=!audioOn; store.set(LS.audio,audioOn?'1':'0'); syncAudioUI(); if(audioOn) sfx.ui(); }
+$('audioHud').onclick=toggleAudio; $('audioStart').onclick=toggleAudio;
+
+const cv=$('confetti'), cx=cv.getContext('2d'); let parts=[], confRAF=null;
+function sizeCanvas(){ cv.width=innerWidth*devicePixelRatio; cv.height=innerHeight*devicePixelRatio;
+  cv.style.width=innerWidth+'px'; cv.style.height=innerHeight+'px'; cx.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0); }
+sizeCanvas(); addEventListener('resize',sizeCanvas);
+function burst(n){
+  const cols=['#ff2e4d','#ffb020','#20d5c5','#2f9bff','#8b5cf6','#ff4fd8','#3ddc84','#f2e9d8'];
+  for(let i=0;i<n;i++) parts.push({x:innerWidth/2+(Math.random()-.5)*innerWidth*.4, y:innerHeight*.35,
+    vx:(Math.random()-.5)*9, vy:-Math.random()*11-3, g:.28, s:Math.random()*7+4,
+    r:Math.random()*Math.PI, vr:(Math.random()-.5)*.3, c:cols[i%cols.length], life:1});
+  if(!confRAF) confLoop();
+}
+function confLoop(){
+  confRAF=requestAnimationFrame(confLoop);
+  cx.clearRect(0,0,innerWidth,innerHeight);
+  parts=parts.filter(p=>p.life>0 && p.y<innerHeight+40);
+  if(!parts.length){ cancelAnimationFrame(confRAF); confRAF=null; cx.clearRect(0,0,innerWidth,innerHeight); return; }
+  for(const p of parts){ p.x+=p.vx; p.y+=p.vy; p.vy+=p.g; p.r+=p.vr; p.life-=.008;
+    cx.save(); cx.translate(p.x,p.y); cx.rotate(p.r); cx.globalAlpha=Math.max(p.life,0);
+    cx.fillStyle=p.c; cx.fillRect(-p.s/2,-p.s/2,p.s,p.s*.6); cx.restore(); }
+}
+
+let ymapsReady=null;
+function loadYandex(key){
+  ymapsReady = new Promise((res,rej)=>{
+    const s=document.createElement('script');
+    s.src='https://api-maps.yandex.ru/2.1/?apikey='+encodeURIComponent(key)+'&lang=ru_RU';
+    const to=setTimeout(()=>rej(new Error('timeout: API не ответил за 20с')),20000);
+    s.onload=()=>{ if(window.ymaps) ymaps.ready(()=>{clearTimeout(to);res();});
+      else {clearTimeout(to);rej(new Error('noymaps: скрипт загружен, но ymaps отсутствует'));} };
+    s.onerror=()=>{clearTimeout(to);rej(new Error('network: скрипт API не загрузился (ключ/referer/сеть)'));};
+    document.head.appendChild(s);
+  });
+  return ymapsReady;
+}
+function setApiState(state){
+  const dot=$('apiDot'), txt=$('apiState');
+  dot.className='dot '+(state==='ok'?'':state==='wait'?'wait':'off');
+  txt.textContent = state==='ok'?'Панорамы: подключено':state==='wait'?'Панорамы: подключение…':'Панорамы: ошибка ключа / сети';
+}
+function initKeyUI(){
+  const key=store.get(LS.key,'');
+  if(key){ $('keyBox').style.display='none'; $('keyOk').style.display='block'; setApiState('wait');
+    loadYandex(key).then(()=>setApiState('ok')).catch(e=>{setApiState('bad'); toast('Яндекс API не загрузился: '+e.message);});
+  } else { $('keyBox').style.display='block'; $('keyOk').style.display='none'; }
+}
+$('keySave').onclick=()=>{
+  const v=$('keyInput').value.trim();
+  if(!v){ toast('Вставь ключ JavaScript API Яндекс Карт'); return; }
+  store.set(LS.key,v); sfx.ui(); location.reload();
+};
+$('keyChange').onclick=()=>{ store.set(LS.key,''); location.reload(); };
+
+const G={diff:store.get(LS.diff,'city'), timer:+store.get(LS.timer,'0'), round:0, total:0, results:[],
+  truth:null, guess:null, player:null, locked:true, timerId:null, timeLeft:0, revealMap:null, guessMap:null, guessMarker:null};
+$('diffSel').value=G.diff; $('timerSel').value=String(G.timer);
+$('diffSel').onchange=e=>{G.diff=e.target.value; store.set(LS.diff,G.diff); sfx.ui();};
+$('timerSel').onchange=e=>{G.timer=+e.target.value; store.set(LS.timer,String(G.timer)); sfx.ui();};
+$('bestStart').textContent=store.get(LS.best,'0');
+
+function showScreen(id){
+  ['start','round','final'].forEach(s=>$(s).classList.toggle('on',s===id));
+  $('hud').classList.toggle('on', id!=='start');
+}
+function renderPips(){
+  const p=$('pips'); p.innerHTML='';
+  for(let i=1;i<=ROUND_COUNT;i++){ const d=document.createElement('div');
+    d.className='pip'+(i<G.round?' done':i===G.round?' now':''); p.appendChild(d); }
+}
+function updHud(){ $('hudScore').textContent=G.total; renderPips(); }
+
+function tiles(){ return L.tileLayer(TILE_URL,{attribution:TILE_ATTR,maxZoom:19}); }
+function initGuessMap(){
+  if(G.guessMap) return;
+  G.guessMap=L.map('guessMap',{zoomControl:true,attributionControl:true,maxBounds:BOUNDS,maxBoundsViscosity:.8,minZoom:9,maxZoom:19})
+    .setView(MOSCOW_CENTER,10);
+  tiles().addTo(G.guessMap);
+  G.guessMap.on('click',e=>{
+    if(G.locked) return;
+    G.guess=e.latlng;
+    if(!G.guessMarker){
+      G.guessMarker=L.marker(e.latlng,{icon:L.divIcon({className:'mark-guess',html:
+        '<svg width="34" height="44" viewBox="0 0 34 44"><path d="M17 0C7.6 0 0 7.6 0 17c0 12 17 27 17 27s17-15 17-27C34 7.6 26.4 0 17 0z" fill="#ff2e4d"/><circle cx="17" cy="16" r="6.5" fill="#f2e9d8"/></svg>',
+        iconSize:[34,44],iconAnchor:[17,44]})}).addTo(G.guessMap);
+    } else G.guessMarker.setLatLng(e.latlng);
+    $('confirmBtn').disabled=false;
+    $('mapHint').textContent='точку можно переставить кликом';
+    sfx.pin();
+  });
+}
+function clearGuess(){
+  G.guess=null;
+  if(G.guessMarker){ G.guessMap.removeLayer(G.guessMarker); G.guessMarker=null; }
+  $('confirmBtn').disabled=true; $('mapHint').textContent='кликни по карте Москвы';
+  G.guessMap.setView(MOSCOW_CENTER,10);
+}
+$('mapExpand').onclick=()=>{ $('mapPanel').classList.toggle('big'); sfx.ui();
+  setTimeout(()=>G.guessMap&&G.guessMap.invalidateSize(),340); };
+addEventListener('resize',()=>{ if(G.guessMap) G.guessMap.invalidateSize(); });
+
+function pickPoint(){
+  const pool = G.diff==='center' ? ANCHORS.filter(a=>a[3]) : ANCHORS;
+  const a = pool[Math.floor(Math.random()*pool.length)];
+  const j = G.diff==='center'?0.006 : G.diff==='city'?0.018 : 0.032;
+  return [a[1]+(Math.random()-.5)*2*j, a[2]+(Math.random()-.5)*2*j];
+}
+function locate(point){
+  return new Promise((res,rej)=>{ ymaps.panorama.locate(point,{radius:600}).then(l=>res(l||[]),e=>rej(e)); });
+}
+async function findPanorama(){
+  let lastErr=null;
+  for(let i=0;i<LOCATE_ATTEMPTS;i++){
+    try{
+      const list=await locate(pickPoint());
+      if(list.length) return list[Math.floor(Math.random()*Math.min(list.length,4))];
+    }catch(e){ lastErr=e; }
+  }
+  throw lastErr || new Error('empty: панорамы не найдены рядом со случайными точками');
+}
+function destroyPlayer(){ if(G.player){ try{G.player.destroy();}catch(e){} G.player=null; } }
+async function loadRoundPanorama(){
+  $('panoError').classList.remove('on'); $('loading').classList.add('on'); G.locked=true;
+  destroyPlayer();
+  try{
+    if(!ymapsReady) throw new Error('noapi');
+    await ymapsReady;
+    const pano=await findPanorama();
+    const pos=pano.getPosition(); G.truth=[pos[0],pos[1]];
+    const opts={suppressMapOpenBlock:true,hotkeysEnabled:false,controls:[]};
+    if(G.diff==='hard'){ opts.direction=[Math.random()*360,(Math.random()-.5)*24]; opts.span=[65,38]; }
+    else opts.span = G.diff==='center'?[100,60]:[90,50];
+    G.player=new ymaps.panorama.Player('pano',pano,opts);
+    $('loading').classList.remove('on'); G.locked=false;
+    blip(440,.12,'triangle',.25); blip(587,.16,'triangle',.25,.1);
+    startTimer();
+  }catch(e){
+    $('loading').classList.remove('on');
+    const m=String(e && e.message || e);
+    let text;
+    if(m==='noapi') text='Ключ не сохранён. Вернись в настройки (⚙) и добавь ключ Яндекс Карт.';
+    else if(/network|timeout|noymaps/.test(m)) text='Яндекс отклонил загрузку API. Проверь: ключ в статусе «Активен» (заполнен HTTP Referer: localhost / домен сайта), игра открыта через http://localhost или GitHub Pages, а не file://. Изменения ключа применяются до 15 минут.';
+    else text='Яндекс не вернул панораму рядом со случайными точками. Если ключ точно активен — просто попробуй снова: покрытие не сплошное.';
+    $('panoErrorText').textContent=text;
+    $('panoErrorRaw').textContent=m;
+    $('panoError').classList.add('on');
+  }
+}
+$('retryPano').onclick=()=>{ sfx.ui(); loadRoundPanorama(); };
+$('zin').onclick=()=>zoomPano(.8); $('zout').onclick=()=>zoomPano(1.25);
+function zoomPano(k){ if(!G.player) return; try{
+  const s=G.player.getSpan(); const h=Math.min(120,Math.max(20,s[0]*k)); const v=h*(s[1]/s[0]);
+  G.player.setSpan([h,v]); sfx.ui(); }catch(e){} }
+
+function stopTimer(){ clearInterval(G.timerId); G.timerId=null; $('timerChip').classList.remove('on','hot'); }
+function startTimer(){
+  stopTimer();
+  if(!G.timer) return;
+  G.timeLeft=G.timer; $('timerChip').classList.add('on'); paintTimer();
+  G.timerId=setInterval(()=>{
+    G.timeLeft--; paintTimer();
+    if(G.timeLeft<=5 && G.timeLeft>0) sfx.tick();
+    if(G.timeLeft<=0){ stopTimer(); toast('⏱ Время вышло!'); confirmGuess(true); }
+  },1000);
+}
+function paintTimer(){
+  const m=Math.floor(G.timeLeft/60), s=G.timeLeft%60;
+  $('timerVal').textContent=m+':'+String(s).padStart(2,'0');
+  $('timerChip').classList.toggle('hot',G.timeLeft<=10);
+}
+
+function startGame(){
+  G.round=0; G.total=0; G.results=[]; updHud();
+  showScreen('round'); initGuessMap();
+  setTimeout(()=>G.guessMap.invalidateSize(),60);
+  nextRound();
+}
+function nextRound(){
+  G.round++;
+  if(G.round>ROUND_COUNT){ showFinal(); return; }
+  $('reveal').classList.remove('on');
+  if(G.revealMap){ G.revealMap.remove(); G.revealMap=null; }
+  clearGuess(); updHud();
+  $('mapPanel').classList.remove('big');
+  loadRoundPanorama();
+}
+function confirmGuess(auto){
+  if(G.locked) return; G.locked=true; stopTimer(); sfx.confirm();
+  const km = G.guess ? haversine([G.guess.lat,G.guess.lng],G.truth) : null;
+  const sc = km===null ? 0 : scoreFor(km);
+  G.results.push({km,sc}); G.total+=sc; updHud();
+  showReveal(km,sc,auto);
+}
+$('confirmBtn').onclick=()=>confirmGuess(false);
+$('skipBtn').onclick=()=>{ if(!G.locked){ G.guess=null; confirmGuess(false); } };
+
+function showReveal(km,sc,auto){
+  $('rvDist').innerHTML = km===null ? '— <small>без ответа</small>' : fmtDist(km).replace(' ',' <small>')+'</small>';
+  const rank = sc>=9000?'🫡 Ты точно местный!':sc>=6000?'🧭 Знаток переулков':sc>=3000?'🚶 Уверенный гость столицы':sc>=1000?'🚌 Далековато, но бывает':'😅 Это же другой конец Москвы!';
+  $('rvRank').textContent = (auto?'⏱ Время вышло. ':'')+rank;
+  $('rvRank').style.color = sc>=6000?'var(--ok)':sc>=3000?'var(--warn)':'var(--bad)';
+  $('rvPlace').innerHTML = 'Панорама была рядом с: <b>'+nearestAnchor(G.truth)+'</b>';
+  $('rvNext').textContent = G.round>=ROUND_COUNT ? '🏁 Итоги игры' : 'Следующий раунд →';
+  $('reveal').classList.add('on');
+  if(G.revealMap){ G.revealMap.remove(); G.revealMap=null; }
+  G.revealMap=L.map('revealMap',{zoomControl:true,attributionControl:true}).setView(G.truth,12);
+  tiles().addTo(G.revealMap);
+  const trueIcon=L.divIcon({className:'mark-true',html:
+    '<svg width="34" height="44" viewBox="0 0 34 44"><path d="M17 0C7.6 0 0 7.6 0 17c0 12 17 27 17 27s17-15 17-27C34 7.6 26.4 0 17 0z" fill="#3ddc84"/><circle cx="17" cy="16" r="6.5" fill="#070b14"/></svg>',
+    iconSize:[34,44],iconAnchor:[17,44]});
+  L.marker(G.truth,{icon:trueIcon}).addTo(G.revealMap).bindPopup('Реальная точка');
+  if(G.guess){
+    const g=[G.guess.lat,G.guess.lng];
+    L.marker(g,{icon:L.divIcon({className:'mark-guess',html:
+      '<svg width="34" height="44" viewBox="0 0 34 44"><path d="M17 0C7.6 0 0 7.6 0 17c0 12 17 27 17 27s17-15 17-27C34 7.6 26.4 0 17 0z" fill="#ff2e4d"/><circle cx="17" cy="16" r="6.5" fill="#f2e9d8"/></svg>',
+      iconSize:[34,44],iconAnchor:[17,44]})}).addTo(G.revealMap).bindPopup('Твой ответ');
+    L.polyline([g,G.truth],{color:'#ffb020',weight:3,dashArray:'8 8'}).addTo(G.revealMap);
+    G.revealMap.fitBounds(L.latLngBounds([g,G.truth]).pad(.35));
+  }
+  setTimeout(()=>G.revealMap.invalidateSize(),80);
+  const el=$('rvPts'); const t0=performance.now();
+  (function count(t){ const k=Math.min(1,(t-t0)/900); el.textContent='+'+Math.round(sc*(1-Math.pow(1-k,3)));
+    if(k<1) requestAnimationFrame(count); })(t0);
+  sfx.reveal(sc);
+  if(sc>=9000) burst(140);
+  if(sc<1000){ $('panoWrap').classList.add('shake'); setTimeout(()=>$('panoWrap').classList.remove('shake'),550); }
+}
+$('rvNext').onclick=()=>{ sfx.ui(); nextRound(); };
+
+function showFinal(){
+  stopTimer(); destroyPlayer();
+  showScreen('final');
+  const total=G.total;
+  const title = total>=44000?'ЛЕГЕНДА МКАД':total>=34000?'МОСКВОВЕД':total>=24000?'ЗНАТОК СТОЛИЦЫ':total>=14000?'ГОСТЬ СТОЛИЦЫ':'ТУРИСТ С НАВИГАТОРОМ';
+  $('fnTitle').textContent=title;
+  const best=+store.get(LS.best,'0'); const isRec=total>best;
+  if(isRec) store.set(LS.best,String(total));
+  $('bestFinal').textContent=Math.max(best,total);
+  $('newRecord').style.display=isRec?'inline-flex':'none';
+  $('bestStart').textContent=Math.max(best,total);
+  const bars=$('fnBars'); bars.innerHTML='';
+  G.results.forEach((r,i)=>{
+    const row=document.createElement('div'); row.className='bar';
+    row.innerHTML='<span class="lbl">Раунд '+(i+1)+'</span><div class="track"><div class="fill" style="background:linear-gradient(90deg,'+BAR_HUES[i]+',#f2e9d8)"></div></div><span class="val">'+r.sc+'</span>';
+    bars.appendChild(row);
+    setTimeout(()=>{ row.querySelector('.fill').style.width=(r.sc/MAX_ROUND*100)+'%'; },120+i*140);
+  });
+  const t0=performance.now();
+  (function count(t){ const k=Math.min(1,(t-t0)/1200);
+    $('fnTotal').innerHTML=Math.round(total*(1-Math.pow(1-k,3)))+' <small>/ '+MAX_TOTAL+'</small>';
+    if(k<1) requestAnimationFrame(count); })(t0);
+  sfx.final(); burst(isRec?220:120);
+}
+$('againBtn').onclick=()=>{ sfx.ui(); startGame(); };
+$('settingsBtn').onclick=()=>{ sfx.ui(); showScreen('start'); };
+$('restartHud').onclick=()=>{ sfx.ui(); toast('Новая игра: те же настройки'); startGame(); };
+$('homeHud').onclick=()=>{ sfx.ui(); stopTimer(); destroyPlayer(); showScreen('start'); };
+$('startBtn').onclick=()=>{
+  ac(); sfx.ui();
+  if(location.protocol==='file:'){ toast('Открой игру через http://localhost:8000 или GitHub Pages — с file:// Яндекс не работает'); return; }
+  if(!store.get(LS.key,'')){ toast('Сначала добавь бесплатный ключ Яндекс Карт справа'); return; }
+  startGame();
+};
+
+syncAudioUI(); initKeyUI(); renderPips();
+if(location.protocol==='file:') $('protoWarn').style.display='block';
+</script>
+</body>
+</html>
